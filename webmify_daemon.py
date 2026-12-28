@@ -17,6 +17,11 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 ARGS = None
+ENCODE_ARGS = ["-an", "-c:v", "libvpx", "-crf", "12",
+               "-b:v", "1M", "-maxrate", "1M", "-bufsize", "2M",
+               "-r", "30",
+               "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p",
+               "-deadline", "good", "-cpu-used", "2"]  # VP8: Unity VideoPlayer on Linux cannot play VP9
 UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
                     "(KHTML, like Gecko) Chrome/120.0 Safari/537.36"}
 
@@ -64,12 +69,7 @@ def convert(url):
             src = td / "in.webm"
             download(url, src)
             tmp_out = td / "out.webm"
-            proc = subprocess.run([
-                "ffmpeg", "-y", "-i", str(src), "-an",
-                "-c:v", "libvpx", "-b:v", "0", "-crf", "12",
-                "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p",
-                "-deadline", "good", "-cpu-used", "2", str(tmp_out),
-            ], capture_output=True, text=True)
+            proc = subprocess.run(["ffmpeg", "-y", "-i", str(src), *ENCODE_ARGS, str(tmp_out)], capture_output=True, text=True)
             if proc.returncode != 0 or not tmp_out.exists() or tmp_out.stat().st_size == 0:
                 tail = "\n".join(proc.stderr.strip().splitlines()[-3:])
                 raise RuntimeError(f"ffmpeg re-encode failed on {url}: {tail}")
@@ -88,12 +88,7 @@ def convert(url):
                 src = td / ("in.gif" if source.lower().endswith(".gif") else "in.mp4")
                 download(source, src)
                 tmp_out = td / "out.webm"
-                proc = subprocess.run([
-                    "ffmpeg", "-y", "-i", str(src), "-an",
-                    "-c:v", "libvpx", "-b:v", "0", "-crf", "12",  # VP8: Unity VideoPlayer on Linux cannot play VP9
-                    "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p",
-                    "-deadline", "good", "-cpu-used", "2", str(tmp_out),
-                ], capture_output=True, text=True)
+                proc = subprocess.run(["ffmpeg", "-y", "-i", str(src), *ENCODE_ARGS, str(tmp_out)], capture_output=True, text=True)
                 if proc.returncode != 0 or not tmp_out.exists() or tmp_out.stat().st_size == 0:
                     tail = "\n".join(proc.stderr.strip().splitlines()[-3:])
                     raise RuntimeError(f"ffmpeg failed on {source}: {tail}")
