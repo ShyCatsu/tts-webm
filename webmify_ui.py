@@ -107,6 +107,38 @@ Categories=Game;Utility;
     return "Launcher installed. Look for 'Art Fixer' on your desktop / in your apps. (On the Deck desktop you may need to right-click it and allow launching.)"
 
 
+def list_media():
+    webm_dir = REPO / "webm"
+    items = []
+    if webm_dir.exists():
+        for f in sorted(webm_dir.glob("*.webm")):
+            items.append({
+                "name": f.name,
+                "size_kb": round(f.stat().st_size / 1024),
+                "url": BASE_URL + "/" + f.name,
+            })
+    return items
+
+
+def delete_media(name):
+    if "/" in name or "\\" in name or not name.endswith(".webm"):
+        return "Invalid file name."
+    target = REPO / "webm" / name
+    if not target.exists():
+        return "That file is already gone."
+    target.unlink()
+    subprocess.run(["git", "-C", str(REPO), "add", "-A", "webm"], capture_output=True)
+    subprocess.run(["git", "-C", str(REPO), "commit", "-m", f"webmify: remove {name}"],
+                   capture_output=True)
+    pull = subprocess.run(["git", "-C", str(REPO), "pull", "--rebase"],
+                          capture_output=True, text=True)
+    push = subprocess.run(["git", "-C", str(REPO), "push"],
+                          capture_output=True, text=True)
+    if push.returncode != 0:
+        return f"Deleted {name} locally, but push failed: {(push.stderr or pull.stderr).strip()[-200:]}"
+    return f"Deleted {name} and pushed. Cards using it will stop loading that art."
+
+
 def status():
     return {
         "daemon": daemon_running(),
@@ -142,6 +174,8 @@ button:hover{background:#387544} button.secondary{background:#33333d}
 <button onclick="act('install_launcher')" class="secondary">🖥 Install desktop launcher</button>
 <button onclick="act('stop')" class="secondary">⏹ Stop daemon</button>
 <p>Workflow: Start daemon → in TTS spawn Art Fixer → press FIX ART.</p>
+<h3>Converted art in the repo</h3>
+<div id="gallery">loading...</div>
 <h3>Log</h3><div id="log"></div>
 <script>
 async function refresh(){
@@ -157,7 +191,25 @@ async function act(name){
   const r = await (await fetch('/action/' + name, {method:'POST'})).json();
   alert(r.message); refresh();
 }
-refresh(); setInterval(refresh, 3000);
+async function gallery(){
+  const items = await (await fetch('/media')).json();
+  const el = document.getElementById('gallery');
+  if (!items.length) { el.textContent = 'No converted webms yet.'; return; }
+  el.innerHTML = items.map(i => `
+    <div style="background:#22222a;border-radius:10px;padding:1rem;margin:.6rem 0">
+      <video src="/webm/${i.name}" autoplay loop muted playsinline
+             style="width:180px;border-radius:8px;display:block"></video>
+      <div style="font-family:monospace;font-size:.85rem;margin:.5rem 0">${i.name} (${i.size_kb} KB)</div>
+      <button class="secondary" onclick="navigator.clipboard.writeText('${i.url}');alert('URL copied')">Copy URL for TTS</button>
+      <button class="secondary" onclick="del('${i.name}')">Delete</button>
+    </div>`).join('');
+}
+async function del(name){
+  if (!confirm('Delete ' + name + ' from the repo? Cards using it will break.')) return;
+  const r = await (await fetch('/delete/' + name, {method:'POST'})).json();
+  alert(r.message); gallery(); refresh();
+}
+refresh(); gallery(); setInterval(refresh, 3000);
 </script></body></html>"""
 
 
@@ -175,6 +227,18 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/status":
             self.send_json(status()); return
+        if self.path == "/media":
+            self.send_json(list_media()); return
+        if self.path.startswith("/webm/"):
+            name = self.path.rsplit("/", 1)[-1]
+            target = REPO / "webm" / name
+            if name.endswith(".webm") and target.exists():
+                body = target.read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "video/webm")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers(); self.wfile.write(body); return
+            self.send_response(404); self.end_headers(); return
         body = PAGE.encode()
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
@@ -182,6 +246,13 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(body)
 
     def do_POST(self):
+        if self.path.startswith("/delete/"):
+            name = self.path.rsplit("/", 1)[-1]
+            try:
+                msg = delete_media(name); log(msg)
+            except Exception as e:
+                msg = f"Failed: {e}"; log(msg)
+            self.send_json({"message": msg}); return
         name = self.path.rsplit("/", 1)[-1]
         fn = ACTIONS.get(name)
         if fn is None:
