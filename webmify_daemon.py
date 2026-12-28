@@ -54,6 +54,27 @@ def download(url, dest):
 
 
 def convert(url):
+    if "raw.githubusercontent.com/" in url and url.lower().endswith(".webm"):
+        # already one of ours; re-encode in place (e.g. VP9 -> VP8)
+        name = url.rsplit("/", 1)[-1]
+        dest = Path(ARGS.repo).expanduser() / "webm" / name
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory() as td:
+            td = Path(td)
+            src = td / "in.webm"
+            download(url, src)
+            tmp_out = td / "out.webm"
+            proc = subprocess.run([
+                "ffmpeg", "-y", "-i", str(src), "-an",
+                "-c:v", "libvpx", "-b:v", "0", "-crf", "12",
+                "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p",
+                "-deadline", "good", "-cpu-used", "2", str(tmp_out),
+            ], capture_output=True, text=True)
+            if proc.returncode != 0 or not tmp_out.exists() or tmp_out.stat().st_size == 0:
+                tail = "\n".join(proc.stderr.strip().splitlines()[-3:])
+                raise RuntimeError(f"ffmpeg re-encode failed on {url}: {tail}")
+            shutil.move(str(tmp_out), str(dest))
+        return name, dest
     name = hashlib.sha256(url.encode()).hexdigest()[:12] + ".webm"
     dest = Path(ARGS.repo).expanduser() / "webm" / name
     dest.parent.mkdir(parents=True, exist_ok=True)
