@@ -7,7 +7,7 @@ start/stop the daemon, pull updates, copy the Art Fixer button into
 Tabletop Simulator's Saved Objects, and install a desktop launcher
 so you never have to copy/paste commands again.
 """
-import json, os, shutil, subprocess, sys, threading, urllib.request, webbrowser
+import base64, json, os, shutil, subprocess, sys, threading, urllib.request, webbrowser
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -139,6 +139,26 @@ def delete_media(name):
     return f"Deleted {name} and pushed. Cards using it will stop loading that art."
 
 
+def upload_media(name, data_b64):
+    name = Path(name).name
+    if not name.lower().endswith(".webm"):
+        return "Only .webm files, please (VP8 for TTS on Linux)."
+    raw = base64.b64decode(data_b64)
+    if not raw.startswith(b"\x1a\x45\xdf\xa3"):
+        return "That doesn't look like a webm file."
+    dest = REPO / "webm" / name
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(raw)
+    subprocess.run(["git", "-C", str(REPO), "add", "webm"], capture_output=True)
+    subprocess.run(["git", "-C", str(REPO), "commit", "-m", f"webmify: add {name}"],
+                   capture_output=True)
+    subprocess.run(["git", "-C", str(REPO), "pull", "--rebase"], capture_output=True)
+    push = subprocess.run(["git", "-C", str(REPO), "push"], capture_output=True, text=True)
+    if push.returncode != 0:
+        return f"Saved {name} locally, but push failed: {push.stderr.strip()[-200:]}"
+    return f"Added {name} to the repo. TTS URL: {BASE_URL}/{name}"
+
+
 def status():
     return {
         "daemon": daemon_running(),
@@ -174,6 +194,9 @@ button:hover{background:#387544} button.secondary{background:#33333d}
 <button onclick="act('install_launcher')" class="secondary">🖥 Install desktop launcher</button>
 <button onclick="act('stop')" class="secondary">⏹ Stop daemon</button>
 <p>Workflow: Start daemon → in TTS spawn Art Fixer → press FIX ART.</p>
+<h3>Add art to the repo</h3>
+<input type="file" id="upload" accept=".webm" style="margin:.6rem 0">
+<button onclick="uploadFile()" class="secondary">⬆ Upload webm to repo</button>
 <h3>Converted art in the repo</h3>
 <div id="gallery">loading...</div>
 <h3>Log</h3><div id="log"></div>
@@ -207,6 +230,19 @@ async function gallery(){
 async function del(name){
   if (!confirm('Delete ' + name + ' from the repo? Cards using it will break.')) return;
   const r = await (await fetch('/delete/' + name, {method:'POST'})).json();
+  alert(r.message); gallery(); refresh();
+}
+async function uploadFile(){
+  const f = document.getElementById('upload').files[0];
+  if (!f) { alert('Pick a .webm file first'); return; }
+  const data = await new Promise(res => {
+    const r = new FileReader();
+    r.onload = () => res(r.result.split(',')[1]);
+    r.readAsDataURL(f);
+  });
+  const r = await (await fetch('/upload', {method:'POST',
+    headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({name: f.name, data})})).json();
   alert(r.message); gallery(); refresh();
 }
 refresh(); gallery(); setInterval(refresh, 3000);
@@ -246,6 +282,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(body)
 
     def do_POST(self):
+        if self.path == "/upload":
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                payload = json.loads(self.rfile.read(length) or b"{}")
+                msg = upload_media(payload.get("name", ""), payload.get("data", ""))
+                log(msg)
+            except Exception as e:
+                msg = f"Upload failed: {e}"; log(msg)
+            self.send_json({"message": msg}); return
         if self.path.startswith("/delete/"):
             name = self.path.rsplit("/", 1)[-1]
             try:
