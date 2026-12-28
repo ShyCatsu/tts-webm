@@ -28,12 +28,18 @@ def download(url, dest):
 
 def convert(url):
     name = hashlib.sha256(url.encode()).hexdigest()[:12] + ".webm"
+    source = url
+    if "imgur.com/" in url and url.lower().endswith(".webm"):
+        # Imgur doesn't serve webm; the mp4 twin is the real file
+        source = url[:-5] + ".mp4"
+        if "://imgur.com/" in source:
+            source = source.replace("://imgur.com/", "://i.imgur.com/")
     dest = Path(ARGS.repo).expanduser() / "webm" / name
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not dest.exists():
         with tempfile.TemporaryDirectory() as td:
             src = Path(td) / ("in.gif" if ".gif" in url.lower() else "in.mp4")
-            download(url, src)
+            download(source, src)
             subprocess.run([
                 "ffmpeg", "-y", "-i", str(src), "-an",
                 "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "32",
