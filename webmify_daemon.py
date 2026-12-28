@@ -59,7 +59,7 @@ def download(url, dest):
 
 
 def convert(url):
-    if "raw.githubusercontent.com/" in url and url.lower().endswith(".webm"):
+    if ("raw.githubusercontent.com/" in url or "cdn.jsdelivr.net/gh/" in url) and url.lower().endswith(".webm"):
         # already one of ours; re-encode in place (e.g. VP9 -> VP8)
         name = url.rsplit("/", 1)[-1]
         dest = Path(ARGS.repo).expanduser() / "webm" / name
@@ -170,7 +170,7 @@ class Handler(BaseHTTPRequestHandler):
             # rewrites anything; raw.githubusercontent can lag a push
             for url in list(mapping):
                 new_url = mapping[url]
-                if not new_url.startswith("https://raw.githubusercontent.com/"):
+                if not new_url.startswith(("https://raw.githubusercontent.com/", "https://cdn.jsdelivr.net/")):
                     continue
                 ok = False
                 for attempt in range(6):

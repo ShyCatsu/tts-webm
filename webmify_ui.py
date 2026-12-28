@@ -12,7 +12,7 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
-BASE_URL = "https://raw.githubusercontent.com/ShyCatsu/tts-webm/main/webm"
+BASE_URL = "https://cdn.jsdelivr.net/gh/ShyCatsu/tts-webm@main/webm"
 DAEMON_PORT = 8765
 UI_PORT = 8766
 daemon_proc = None
