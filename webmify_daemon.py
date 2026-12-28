@@ -144,7 +144,10 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 git_push()
             except Exception as e:
+                # don't hand back URLs that aren't on GitHub yet;
+                # keeping the originals lets the button retry cleanly
                 errors["_git"] = str(e)
+                mapping = {}
                 print(f"git push failed: {e}", flush=True)
         body = json.dumps({"map": mapping, "errors": errors}).encode()
         self.send_response(200)
