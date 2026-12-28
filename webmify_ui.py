@@ -264,7 +264,24 @@ class Handler(BaseHTTPRequestHandler):
         self.send_json({"message": msg})
 
 
+def bootstrap():
+    """If this file was downloaded on its own (not inside the clone),
+    find or make the clone in ~/tts-webm and run the UI from there."""
+    if (REPO / ".git").exists():
+        return
+    home_clone = Path.home() / "tts-webm"
+    if not (home_clone / ".git").exists():
+        print("First run: cloning ShyCatsu/tts-webm into ~/tts-webm ...")
+        proc = subprocess.run(
+            ["git", "clone", "git@github.com:ShyCatsu/tts-webm.git", str(home_clone)])
+        if proc.returncode != 0:
+            raise SystemExit("Clone failed. Make sure your GitHub SSH key is set up, "
+                             "then run me again.")
+    os.execv(sys.executable, [sys.executable, str(home_clone / "webmify_ui.py")])
+
+
 if __name__ == "__main__":
+    bootstrap()
     print(f"Art Fixer control panel: http://127.0.0.1:{UI_PORT}")
     threading.Timer(0.5, lambda: webbrowser.open(f"http://127.0.0.1:{UI_PORT}")).start()
     HTTPServer(("127.0.0.1", UI_PORT), Handler).serve_forever()
