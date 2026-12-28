@@ -12,7 +12,7 @@ Run it on the same machine as TTS, from inside your clone:
         --base-url https://raw.githubusercontent.com/ShyCatsu/tts-webm/main/webm
 Requires: ffmpeg, git with push access to the repo.
 """
-import argparse, hashlib, json, shutil, subprocess, tempfile, urllib.error, urllib.request
+import argparse, hashlib, json, shutil, subprocess, tempfile, time, urllib.error, urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -149,6 +149,28 @@ class Handler(BaseHTTPRequestHandler):
                 errors["_git"] = str(e)
                 mapping = {}
                 print(f"git push failed: {e}", flush=True)
+        if mapping:
+            # verify each new URL actually serves before the button
+            # rewrites anything; raw.githubusercontent can lag a push
+            for url in list(mapping):
+                new_url = mapping[url]
+                if not new_url.startswith("https://raw.githubusercontent.com/"):
+                    continue
+                ok = False
+                for attempt in range(6):
+                    try:
+                        req = urllib.request.Request(new_url, method="HEAD", headers=UA)
+                        with urllib.request.urlopen(req, timeout=15) as r:
+                            ok = r.status == 200
+                    except Exception:
+                        ok = False
+                    if ok:
+                        break
+                    time.sleep(2)
+                if not ok:
+                    errors[url] = f"pushed but {new_url} not serving yet; URL left unchanged, press again in a bit"
+                    del mapping[url]
+                    print(f"NOT SERVING YET {new_url}", flush=True)
         body = json.dumps({"map": mapping, "errors": errors}).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
