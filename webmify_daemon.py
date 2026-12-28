@@ -85,15 +85,18 @@ def convert(url):
 
 def git(*args, check=True):
     repo = str(Path(ARGS.repo).expanduser())
-    return subprocess.run(["git", "-C", repo, *args],
-                          check=check, capture_output=True, text=True)
+    proc = subprocess.run(["git", "-C", repo, *args],
+                          capture_output=True, text=True)
+    if check and proc.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)} failed: "
+                           f"{(proc.stderr or proc.stdout).strip()[-400:]}")
+    return proc
 
 
 def git_push():
     # make sure commits can be authored on a fresh Deck
-    if not git("config", "user.email", check=False).stdout.strip():
-        git("config", "user.email", "webmify@localhost")
-        git("config", "user.name", "webmify")
+    git("config", "user.email", "webmify@localhost")
+    git("config", "user.name", "webmify")
     git("add", "webm")
     if git("status", "--porcelain").stdout.strip():
         git("commit", "-m", "webmify: add converted webm(s)")
