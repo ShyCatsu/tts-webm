@@ -73,6 +73,16 @@ def git_pull():
     return out or "Already up to date."
 
 
+def copy_marvelizer():
+    src = REPO / "Marvelizer.json"
+    if not src.exists():
+        return "Marvelizer.json not in repo yet - Pull latest updates first."
+    dest_dir = saved_objects_dir()
+    dest_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy(src, dest_dir / "Marvelizer.json")
+    return f"Copied Marvelizer into {dest_dir}. Delete + respawn it in TTS to get the new version."
+
+
 def copy_button():
     src = REPO / "Art_Fixer.json"
     candidates = [
