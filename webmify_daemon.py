@@ -69,7 +69,7 @@ def convert(url):
                 tmp_out = td / "out.webm"
                 proc = subprocess.run([
                     "ffmpeg", "-y", "-i", str(src), "-an",
-                    "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "32",
+                    "-c:v", "libvpx", "-b:v", "0", "-crf", "12",  # VP8: Unity VideoPlayer on Linux cannot play VP9
                     "-vf", "scale=trunc(iw/2)*2:trunc(ih/2)*2", "-pix_fmt", "yuv420p",
                     "-deadline", "good", "-cpu-used", "2", str(tmp_out),
                 ], capture_output=True, text=True)
