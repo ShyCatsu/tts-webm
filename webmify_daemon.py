@@ -9,7 +9,7 @@ the button can rewrite the table.
 
 Run it on the same machine as TTS, from inside your clone:
     python3 webmify_daemon.py --repo ~/tts-webm \
-        --base-url https://raw.githubusercontent.com/ShyCatsu/tts-webm/main/webm
+        --base-url https://cdn.jsdelivr.net/gh/ShyCatsu/tts-webm@main/webm
 Requires: ffmpeg, git with push access to the repo.
 """
 import argparse, hashlib, json, shutil, subprocess, tempfile, time, urllib.error, urllib.request
@@ -114,7 +114,7 @@ def git_push():
     git("config", "user.email", "webmify@localhost")
     git("config", "user.name", "webmify")
     git("add", "webm")
-    if git("status", "--porcelain").stdout.strip():
+    if git("diff", "--cached", "--name-only").stdout.strip():
         git("commit", "-m", "webmify: add converted webm(s)")
     # pull first: the repo may have moved (button/daemon updates)
     branch = git("rev-parse", "--abbrev-ref", "HEAD").stdout.strip() or "main"

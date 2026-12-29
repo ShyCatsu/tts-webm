@@ -73,6 +73,22 @@ def git_pull():
     return out or "Already up to date."
 
 
+def saved_objects_dir():
+    candidates = [
+        Path.home() / ".local/share/Tabletop Simulator/Saves/Saved Objects/Magic",
+        Path.home() / ".local/share/Tabletop Simulator/Saves/Saved Objects",
+        Path.home() / "My Games/Tabletop Simulator/Saves/Saved Objects/Magic",
+    ]
+    return next((c for c in candidates if c.parent.exists()), candidates[0])
+
+
+def ensure_git_identity():
+    subprocess.run(["git", "-C", str(REPO), "config", "user.email", "webmify@localhost"],
+                   capture_output=True)
+    subprocess.run(["git", "-C", str(REPO), "config", "user.name", "webmify"],
+                   capture_output=True)
+
+
 def copy_marvelizer():
     src = REPO / "Marvelizer.json"
     if not src.exists():
@@ -85,12 +101,7 @@ def copy_marvelizer():
 
 def copy_button():
     src = REPO / "Art_Fixer.json"
-    candidates = [
-        Path.home() / ".local/share/Tabletop Simulator/Saves/Saved Objects/Magic",
-        Path.home() / ".local/share/Tabletop Simulator/Saves/Saved Objects",
-        Path.home() / "My Games/Tabletop Simulator/Saves/Saved Objects/Magic",
-    ]
-    dest_dir = next((c for c in candidates if c.parent.exists()), candidates[0])
+    dest_dir = saved_objects_dir()
     dest_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy(src, dest_dir / "Art Fixer.json")
     return f"Copied Art Fixer to {dest_dir}. Delete the old spawned copy in TTS and spawn it fresh."
@@ -137,9 +148,12 @@ def delete_media(name):
     if not target.exists():
         return "That file is already gone."
     target.unlink()
+    ensure_git_identity()
     subprocess.run(["git", "-C", str(REPO), "add", "-A", "webm"], capture_output=True)
-    subprocess.run(["git", "-C", str(REPO), "commit", "-m", f"webmify: remove {name}"],
-                   capture_output=True)
+    commit = subprocess.run(["git", "-C", str(REPO), "commit", "-m", f"webmify: remove {name}"],
+                            capture_output=True, text=True)
+    if commit.returncode != 0:
+        return f"Deleted {name} locally, but commit failed: {(commit.stderr or commit.stdout).strip()[-200:]}"
     pull = subprocess.run(["git", "-C", str(REPO), "pull", "--rebase"],
                           capture_output=True, text=True)
     push = subprocess.run(["git", "-C", str(REPO), "push"],
@@ -159,9 +173,12 @@ def upload_media(name, data_b64):
     dest = REPO / "webm" / name
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(raw)
+    ensure_git_identity()
     subprocess.run(["git", "-C", str(REPO), "add", "webm"], capture_output=True)
-    subprocess.run(["git", "-C", str(REPO), "commit", "-m", f"webmify: add {name}"],
-                   capture_output=True)
+    commit = subprocess.run(["git", "-C", str(REPO), "commit", "-m", f"webmify: add {name}"],
+                            capture_output=True, text=True)
+    if commit.returncode != 0 and "nothing to commit" not in commit.stdout:
+        return f"Saved {name} locally, but commit failed: {(commit.stderr or commit.stdout).strip()[-200:]}"
     subprocess.run(["git", "-C", str(REPO), "pull", "--rebase"], capture_output=True)
     push = subprocess.run(["git", "-C", str(REPO), "push"], capture_output=True, text=True)
     if push.returncode != 0:
@@ -184,6 +201,7 @@ ACTIONS = {
     "stop": stop_daemon,
     "pull": git_pull,
     "copy_button": copy_button,
+    "copy_marvelizer": copy_marvelizer,
     "install_launcher": install_launcher,
 }
 
@@ -201,6 +219,7 @@ button:hover{background:#387544} button.secondary{background:#33333d}
 <button onclick="act('start')">▶ Start daemon</button>
 <button onclick="act('pull')" class="secondary">⬇ Pull latest updates from GitHub</button>
 <button onclick="act('copy_button')" class="secondary">🃏 Copy Art Fixer button into TTS Saved Objects</button>
+<button onclick="act('copy_marvelizer')" class="secondary">🦸 Copy Marvelizer into TTS Saved Objects</button>
 <button onclick="act('install_launcher')" class="secondary">🖥 Install desktop launcher</button>
 <button onclick="act('stop')" class="secondary">⏹ Stop daemon</button>
 <p>Workflow: Start daemon → in TTS spawn Art Fixer → press FIX ART.</p>
